@@ -1,0 +1,31 @@
+export const Colors = {
+  background: '#F8F7F4',
+  surface: '#FFFFFF',
+  surfaceSecondary: '#F1F0ED',
+  surfaceElevated: '#FAFAF8',
+  primary: '#1A1829',
+  accent: '#FF5C35',
+  accentLight: '#FFF2EE',
+  accentMuted: '#FF8A6A',
+  textPrimary: '#1A1829',
+  textSecondary: '#7A7A8A',
+  textTertiary: '#B0B0BA',
+  border: '#E8E8E5',
+  borderLight: '#F0F0ED',
+  success: '#00C17C',
+  successLight: '#E8FFF5',
+  error: '#FF3B30',
+  errorLight: '#FFF0EF',
+  warning: '#F5A623',
+  warningLight: '#FFF8EC',
+  white: '#FFFFFF',
+  black: '#000000',
+  overlay: 'rgba(26, 24, 41, 0.6)',
+  tabBar: '#FFFFFF',
+  light: {
+    tint: '#FF5C35',
+    tabIconDefault: '#B0B0BA',
+  },
+};
+
+export default Colors;
