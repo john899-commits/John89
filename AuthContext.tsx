@@ -43,9 +43,9 @@ const REFRESH_TOKEN_TTL = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 // ─── Input validation ────────────────────────────────────────────────────────
 
-// RFC 5322-inspired pattern that rejects double dots, leading/trailing dots,
+// RFC 5322-inspired pattern: no leading/trailing/consecutive dots in local part,
 // and requires at least one dot in the domain.
-const EMAIL_REGEX = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+const EMAIL_REGEX = /^[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
 
 function validateEmail(email: string): void {
   if (!EMAIL_REGEX.test(email)) {
@@ -59,6 +59,9 @@ function validatePassword(password: string): void {
   }
   if (!/[A-Z]/.test(password)) {
     throw new Error('Password must contain at least one uppercase letter');
+  }
+  if (!/[a-z]/.test(password)) {
+    throw new Error('Password must contain at least one lowercase letter');
   }
   if (!/[0-9]/.test(password)) {
     throw new Error('Password must contain at least one number');
@@ -167,7 +170,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Both tokens expired — clear session and force re-login
         await AsyncStorage.removeItem(SESSION_KEY);
       }
-    } catch {
+    } catch (e) {
+      console.error('Session restore error:', e);
       await AsyncStorage.removeItem(SESSION_KEY);
     } finally {
       setIsLoading(false);
@@ -210,8 +214,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const records = await getUserRecords();
     const record = records.find(r => r.email.toLowerCase() === email.trim().toLowerCase());
 
-    // Compute hash even when record is not found to prevent timing-based enumeration
-    const candidateHash = record ? await hashPassword(password, record.salt) : null;
+    // Always compute the hash (using a fresh dummy salt when user not found) to
+    // prevent timing-based user enumeration.
+    const candidateHash = await hashPassword(password, record ? record.salt : generateSalt());
 
     if (!record || record.passwordHash !== candidateHash) {
       throw new Error('Invalid email or password');
@@ -233,7 +238,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const salt = generateSalt();
     const newRecord: UserRecord = {
-      id: Date.now().toString() + generateRandomHex(4),
+      id: generateRandomHex(16),
       email: email.trim(),
       name: name.trim(),
       role,
@@ -261,11 +266,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const record = records.find(r => r.id === user.id);
     if (!record) return;
 
+    // Validate and check uniqueness if email is being updated
+    if (updates.email !== undefined) {
+      const newEmail = updates.email.trim();
+      validateEmail(newEmail);
+      if (records.find(r => r.id !== user.id && r.email.toLowerCase() === newEmail.toLowerCase())) {
+        throw new Error('An account with this email already exists');
+      }
+      updates = { ...updates, email: newEmail };
+    }
+
     // Only allow whitelisted fields; security-sensitive fields are never touched
     const { name, email, role, isSubscribed } = updates;
     const updatedRecord: UserRecord = {
       ...record,
-      ...(name !== undefined && { name }),
+      ...(name !== undefined && { name: name.trim() }),
       ...(email !== undefined && { email }),
       ...(role !== undefined && { role }),
       ...(isSubscribed !== undefined && { isSubscribed }),
